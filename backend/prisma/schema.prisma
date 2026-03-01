@@ -1,0 +1,105 @@
+// ═══════════════════════════════════════════════════════════
+// CineVault — Prisma Schema (PostgreSQL)
+// ═══════════════════════════════════════════════════════════
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ─────────────────────────────────────────────────
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String?  @map("password_hash")     // null for OAuth users (future)
+  displayName  String   @map("display_name")
+  photoUrl     String?  @map("photo_url")
+  
+  // Ollama AI settings (stored per user)
+  ollamaUrl    String   @default("http://localhost:11434") @map("ollama_url")
+  ollamaModel  String   @default("llama3.2") @map("ollama_model")
+  
+  // AI-generated taste profile (stored as JSON)
+  tasteProfile Json?    @map("taste_profile")
+  
+  // Auth tokens for refresh token flow
+  refreshTokens RefreshToken[]
+  
+  // Movie lists
+  watchlist    WatchlistItem[]
+  watched      WatchedItem[]
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+// ─── Refresh Tokens ────────────────────────────────────────
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+// ─── Watchlist ─────────────────────────────────────────────
+model WatchlistItem {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  imdbId      String   @map("imdb_id")
+  title       String
+  year        String?
+  type        String   @default("movie")          // movie | series | episode
+  poster      String?
+  genre       String?
+  imdbRating  String?  @map("imdb_rating")
+  
+  addedAt     DateTime @default(now()) @map("added_at")
+
+  @@unique([userId, imdbId])                       // One entry per user per movie
+  @@index([userId])
+  @@map("watchlist_items")
+}
+
+// ─── Watched List ──────────────────────────────────────────
+model WatchedItem {
+  id               String    @id @default(uuid())
+  userId           String    @map("user_id")
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  imdbId           String    @map("imdb_id")
+  title            String
+  year             String?
+  type             String    @default("movie")
+  poster           String?
+  genre            String?
+  imdbRating       String?   @map("imdb_rating")
+  plot             String?
+  director         String?
+  actors           String?
+  
+  // User's personal review
+  rating           Int       @default(0)           // 0–5 stars
+  review           String    @default("")
+  reviewUpdatedAt  DateTime? @map("review_updated_at")
+  
+  watchedAt        DateTime  @default(now()) @map("watched_at")
+
+  @@unique([userId, imdbId])
+  @@index([userId])
+  @@index([userId, watchedAt])
+  @@map("watched_items")
+}
